@@ -45,8 +45,9 @@ class Region:
     @staticmethod
     def parse(region: str, info: ImageInfo) -> 'Region':
         """
-        Given a region parameter, parse it into a Region object. If the region parameter
-        is invalid, an exception is thrown.
+        Given a region parameter, parse it into a Region object.
+
+        If the region parameter is invalid, an exception is thrown.
 
         :param region: the region param string
         :param info: the ImageInfo object
@@ -155,8 +156,9 @@ class Size:
     @staticmethod
     def parse(size: str, region: Region) -> 'Size':
         """
-        Given a size parameter, parse it into a Size object. If the size parameter is
-        invalid, an exception is thrown.
+        Given a size parameter, parse it into a Size object.
+
+        If the size parameter is invalid, an exception is thrown.
 
         :param size: the size param string
         :param region: the parsed Region object
@@ -235,8 +237,9 @@ class Rotation:
     @staticmethod
     def parse(rotation: str) -> 'Rotation':
         """
-        Given a rotation parameter, parse it into a Rotation object. If the rotation
-        parameter is invalid, an exception is thrown.
+        Given a rotation parameter, parse it into a Rotation object.
+
+        If the rotation parameter is invalid, an exception is thrown.
 
         :param rotation: the rotation param string
         :return: a Rotation
@@ -284,8 +287,9 @@ class Quality(Enum):
     @staticmethod
     def extras() -> List[str]:
         """
-        Returns the values that should be use in the info.json response. This should
-        include eveything except the default value.
+        Returns the values that should be use in the info.json response.
+
+        This should include eveything except the default value.
 
         :return: a list of extra qualities available on this IIIF server
         """
@@ -301,8 +305,9 @@ class Quality(Enum):
     @staticmethod
     def parse(quality: str) -> 'Quality':
         """
-        Given a quality parameter, parse it into a Quality object. If the quality
-        parameter is invalid, an exception is thrown.
+        Given a quality parameter, parse it into a Quality object.
+
+        If the quality parameter is invalid, an exception is thrown.
 
         :param quality: the quality param string
         :return: a Quality
@@ -315,9 +320,11 @@ class Quality(Enum):
 
     def process(self, image: JPEGImage) -> JPEGImage:
         """
-        Processes a IIIF quality parameter. This usually results in the same image being
-        returned as was passed in but can involve conversion to grayscale or pure black
-        and white, single bit encoded images.
+        Processes a IIIF quality parameter.
+
+        This usually results in the same image being returned as was passed in but can
+        involve conversion to grayscale or pure black and white, single bit encoded
+        images.
 
         :param image: a jpegtran JPEGImage object
         :return: a jpegtran JPEGImage object
@@ -347,8 +354,9 @@ class Format(Enum):
     @staticmethod
     def parse(fmt: str) -> 'Format':
         """
-        Given a format parameter, parse it into a Format object. If the quality
-        parameter is invalid, an exception is thrown.
+        Given a format parameter, parse it into a Format object.
+
+        If the quality parameter is invalid, an exception is thrown.
 
         :param fmt: the format param string
         :return: a Format

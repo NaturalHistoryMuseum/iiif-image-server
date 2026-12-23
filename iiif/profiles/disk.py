@@ -76,8 +76,9 @@ class OnDiskProfile(AbstractProfile):
 
     async def get_info(self, name: str) -> ImageInfo:
         """
-        Given an image name, returns an info object for it. If the image doesn't exist
-        on disk then an error is raised.
+        Given an image name, returns an info object for it.
+
+        If the image doesn't exist on disk then an error is raised.
 
         :param name: the image name
         :return: an ImageInfo instance
@@ -89,9 +90,10 @@ class OnDiskProfile(AbstractProfile):
     @asynccontextmanager
     async def use_source(self, info: ImageInfo, *args, **kwargs) -> Path:
         """
-        Given an info object, yields the path to the on disk image source. The target
-        size is ignored by this function because we only have the full size originals
-        and nothing else.
+        Given an info object, yields the path to the on disk image source.
+
+        The target size is ignored by this function because we only have the full size
+        originals and nothing else.
 
         :param info: the image info object
         :return: the path to the source image on disk
@@ -108,8 +110,9 @@ class OnDiskProfile(AbstractProfile):
 
     def _get_source(self, name: str) -> Path:
         """
-        Returns the path to the given name in this profile. If the file doesn't exist,
-        raises a MissingFile error.
+        Returns the path to the given name in this profile.
+
+        If the file doesn't exist, raises a MissingFile error.
 
         :param name: the name of the image
         :return: the path to the image

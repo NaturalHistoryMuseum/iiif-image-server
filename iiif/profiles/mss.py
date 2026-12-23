@@ -295,8 +295,9 @@ class MSSProfile(AbstractProfile):
 
     async def get_mss_doc(self, name: str) -> dict:
         """
-        Retrieves an MSS doc and ensures it's should be accessible. For a doc to be
-        returned:
+        Retrieves an MSS doc and ensures it's should be accessible.
+
+        For a doc to be returned:
 
             - the GUID (i.e. the name) must be unique and exist in the mss elasticsearch index
             - the EMu IRN that the GUID maps to must be valid according the to the MSS (specifically
@@ -355,12 +356,13 @@ class MSSProfile(AbstractProfile):
 
     async def resolve_original_size(self, name: str) -> int:
         """
-        Given an image name (i.e. a GUID), return the size of the original image. This
-        relies on the server which is actually serving up the original file data telling
-        us how big the file is through a content-length header. This means we're using
-        the actual filesize, not relying on the data EMu has to hand (which, if the file
-        has been modified directly on disk, may not be correct and would cause issues if
-        we presented an incorrect content-length).
+        Given an image name (i.e. a GUID), return the size of the original image.
+
+        This relies on the server which is actually serving up the original file data
+        telling us how big the file is through a content-length header. This means we're
+        using the actual filesize, not relying on the data EMu has to hand (which, if
+        the file has been modified directly on disk, may not be correct and would cause
+        issues if we presented an incorrect content-length).
 
         :param name: the image name (in this case the GUID)
         :return: the size of the original image in bytes
@@ -690,10 +692,11 @@ class MSSSourceStore(FetchCache):
     @asynccontextmanager
     async def _open_stream(self, source: MSSSourceFile) -> ClientResponse:
         """
-        Opens a stream to the requested source data file. This is returned in the form
-        of an aiohttp ClientResponse object which will be correctly closed once this
-        context manager exits. The response may come from the MSS or it may come from
-        the old dams service (via the damsurl file).
+        Opens a stream to the requested source data file.
+
+        This is returned in the form of an aiohttp ClientResponse object which will be
+        correctly closed once this context manager exits. The response may come from the
+        MSS or it may come from the old dams service (via the damsurl file).
 
         :param source: the source file requested
         :return: a ClientResponse object
@@ -733,6 +736,7 @@ class MSSSourceStore(FetchCache):
         :param source: the source
         :return: yields chunks of bytes
         """
+
         async with self._open_stream(source) as response:
             while chunk := await response.content.read(source.chunk_size):
                 yield chunk
@@ -746,6 +750,7 @@ class MSSSourceStore(FetchCache):
         :param source: the source
         :return: the size of the file in bytes
         """
+
         async with self._open_stream(source) as response:
             size = response.headers.get('content-length')
             if size is None:
@@ -760,6 +765,7 @@ class MSSSourceStore(FetchCache):
         :param emu_irn: the EMu multimedia IRN
         :return: True if it's ok, False if not
         """
+
         async with self.mss_session.get(MSSSourceFile.check_url(emu_irn)) as response:
             return response.ok
 

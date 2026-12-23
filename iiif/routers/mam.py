@@ -11,8 +11,9 @@ router = APIRouter()
 @router.get('/mam/{asset_id}')
 async def mam_redirect(request: Request, asset_id: str) -> RedirectResponse:
     """
-    When an old MAM URL is requested, it is now redirected to this endpoint. This endpoint looks up
-    the old asset ID and then redirects base simple image endpoint using the GUID instead of the
+    When an old MAM URL is requested, it is now redirected to this endpoint.
+
+    This endpoint looks up the old asset ID and then redirects base simple image endpoint using the GUID instead of the
     asset ID.
     If the MSS is the default profile then the mss: is omitted, if not then it is included.
     \f

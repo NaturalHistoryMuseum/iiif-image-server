@@ -140,10 +140,11 @@ class AbstractProfile(abc.ABC):
         self, name: str, chunk_size: int = 4096
     ) -> AsyncIterable[bytes]:
         """
-        Streams the original file associated with the given name, if valid. The chunk
-        size can be configured to define how much data is yielded each time this
-        function is scheduled to run and is defaulted to a relatively low 4096 to ensure
-        the server doesn't lock up serving large originals to users.
+        Streams the original file associated with the given name, if valid.
+
+        The chunk size can be configured to define how much data is yielded each time
+        this function is scheduled to run and is defaulted to a relatively low 4096 to
+        ensure the server doesn't lock up serving large originals to users.
 
         :param name: the name of the image
         :param chunk_size: the number of bytes to yield at a time
