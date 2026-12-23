@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import shutil
 import tempfile
 import time
@@ -159,6 +160,7 @@ class MSSProfile(AbstractProfile):
         convert_subsampling: str = '4:2:0',
         dams_limit: int = 4,
         dams_ssl: bool = True,
+        es_auth: Optional[dict] = None,
         **kwargs,
     ):
         """
@@ -188,6 +190,7 @@ class MSSProfile(AbstractProfile):
                            old dams service (to retrieve files stored at the damsurlfile value)
         :param dams_ssl: boolean indicating whether ssl certificates should be checked when making
                          requests to dams
+        :param es_auth: authentication options for elasticsearch
         :param kwargs: extra kwargs for the AbstractProfile base class __init__
         """
         super().__init__(name, config, pool, rights, **kwargs)
@@ -197,7 +200,9 @@ class MSSProfile(AbstractProfile):
         self.get_mss_doc_locker = Locker(default_timeout=info_lock_ttl)
         self.mss_doc_cache = TTLCache(maxsize=info_cache_size, ttl=info_cache_ttl)
 
-        self.es_handler = MSSElasticsearchHandler(es_hosts, es_limit, mss_index)
+        self.es_handler = MSSElasticsearchHandler(
+            es_hosts, es_limit, mss_index, es_auth
+        )
         self.store = MSSSourceStore(
             self.source_path,
             pool,
@@ -468,19 +473,46 @@ class MSSElasticsearchHandler:
     """
 
     def __init__(
-        self, es_hosts: List[str], limit: int = 20, mss_index: str = 'data-mss-latest'
+        self,
+        es_hosts: List[str],
+        limit: int = 20,
+        mss_index: str = 'data-mss-latest',
+        es_auth: Optional[dict] = None,
     ):
         """
         :param es_hosts: a list of elasticsearch hosts to use
         :param limit: the maximum number of simultaneous connections that can be made to
                          elasticsearch
         :param mss_index: the MSS index name in elasticsearch
+        :param es_auth: elasticsearch authentication options
         """
-        self.es_client = self._get_es_client(es_hosts, limit)
+        self.es_client = self._get_es_client(es_hosts, limit, es_auth)
         self.mss_index = mss_index
 
-    def _get_es_client(self, hosts: List[str], limit: int) -> AsyncElasticsearch:
+    def _get_es_client(
+        self, hosts: List[str], limit: int, auth: Optional[dict] = None
+    ) -> AsyncElasticsearch:
         es_opts = {'hosts': hosts, 'connections_per_node': limit}
+
+        if auth is not None:
+            # check for auth; prefer API key
+            api_key = os.getenv('IIIF_ELASTICSEARCH_APIKEY', default=auth.get('apikey'))
+            pwd = os.getenv('IIIF_ELASTICSEARCH_PASSWORD', default=auth.get('password'))
+            if api_key is not None:
+                es_opts['api_key'] = api_key
+            elif pwd is not None:
+                # default username is 'elastic'
+                usr = os.getenv(
+                    'IIIF_ELASTICSEARCH_USERNAME',
+                    default=auth.get('username', 'elastic'),
+                )
+                es_opts['basic_auth'] = (usr, pwd)
+
+            # set certs path if provided
+            certs = auth.get('certs')
+            if certs is not None:
+                es_opts['ca_certs'] = certs
+
         return AsyncElasticsearch(**es_opts)
 
     async def get_mss_doc(self, guid: str) -> Tuple[int, Optional[dict]]:
