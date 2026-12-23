@@ -8,14 +8,14 @@ from concurrent.futures import Executor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
-from itertools import cycle
 from pathlib import Path
 from typing import List, Optional, Tuple, Union
 from urllib.parse import quote
 
 from aiohttp import ClientError, ClientResponse, ClientTimeout
 from cachetools import TTLCache
-from elasticsearch_dsl import Search
+from elasticsearch import AsyncElasticsearch
+from elasticsearch.dsl import AsyncSearch
 
 from iiif.config import Config
 from iiif.exceptions import IIIFServerException, ImageNotFound, Timeout, log_error
@@ -476,9 +476,12 @@ class MSSElasticsearchHandler:
                          elasticsearch
         :param mss_index: the MSS index name in elasticsearch
         """
-        self.es_hosts = cycle(es_hosts)
-        self.es_session = create_client_session(limit, ssl=False)
+        self.es_client = self._get_es_client(es_hosts, limit)
         self.mss_index = mss_index
+
+    def _get_es_client(self, hosts: List[str], limit: int) -> AsyncElasticsearch:
+        es_opts = {'hosts': hosts, 'connections_per_node': limit}
+        return AsyncElasticsearch(**es_opts)
 
     async def get_mss_doc(self, guid: str) -> Tuple[int, Optional[dict]]:
         """
@@ -488,21 +491,17 @@ class MSSElasticsearchHandler:
         :param guid: the GUID of the image
         :return: the total number of hits and the first hit's source
         """
-        search_url = f'{next(self.es_hosts)}/{self.mss_index}/_search'
         search = (
-            Search()
+            AsyncSearch(using=self.es_client, index=self.mss_index)
             .filter('term', **{'data.guid._k': guid})
             .extra(size=1, track_total_hits=True)
         )
-        async with self.es_session.post(search_url, json=search.to_dict()) as response:
-            result = await response.json(encoding='utf-8')
-            total = result['hits']['total']['value']
-            first_doc = next(
-                (doc['_source']['data'] for doc in result['hits']['hits']), None
-            )
-            if first_doc:
-                first_doc = rebuild_data(first_doc)
-            return total, first_doc
+        response = await search.execute()
+        total = response.hits.total.value
+        first_doc = next((doc['_source']['data'] for doc in response.hits.hits), None)
+        if first_doc:
+            first_doc = rebuild_data(first_doc)
+        return total, first_doc
 
     async def lookup_guid(self, asset_id: str) -> Tuple[int, Optional[str]]:
         """
@@ -511,23 +510,19 @@ class MSSElasticsearchHandler:
         :param asset_id: the old MAM asset ID
         :return: the total hits and the GUID (or None if there are no hits)
         """
-        search_url = f'{next(self.es_hosts)}/{self.mss_index}/_search'
         search = (
-            Search()
+            AsyncSearch(using=self.es_client, index=self.mss_index)
             .filter('term', **{'data.old_asset_id._k': asset_id})
             .extra(size=1, track_total_hits=True)
         )
-        async with self.es_session.post(search_url, json=search.to_dict()) as response:
-            result = await response.json(encoding='utf-8')
-            total = result['hits']['total']['value']
-            first_doc = next(
-                (doc['_source']['data'] for doc in result['hits']['hits']), None
-            )
-            if first_doc:
-                guid = first_doc['guid']['_u']
-            else:
-                guid = None
-            return total, guid
+        response = await search.execute()
+        total = response.hits.total.value
+        first_doc = next((doc['_source']['data'] for doc in response.hits.hits), None)
+        if first_doc:
+            guid = first_doc['guid']['_u']
+        else:
+            guid = None
+        return total, guid
 
     async def get_status(self) -> dict:
         """
@@ -536,23 +531,17 @@ class MSSElasticsearchHandler:
         :return: a dict of status info
         """
         try:
-            health_url = f'{next(self.es_hosts)}/_cluster/health'
             start_time = time.monotonic()
-            async with self.es_session.get(
-                health_url, timeout=ClientTimeout(total=5)
-            ) as response:
-                return {
-                    'status': (await response.json())['status'],
-                    'response_time': time.monotonic() - start_time,
-                }
+            health = await self.es_client.options(request_timeout=5).cluster.health()
+            return {
+                'status': health.body['status'],
+                'response_time': time.monotonic() - start_time,
+            }
         except Exception as e:
             return {
                 'status': 'unreachable',
                 'error': str(e),
             }
-
-    async def close(self):
-        await self.es_session.close()
 
 
 @dataclass
