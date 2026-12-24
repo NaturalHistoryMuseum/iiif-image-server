@@ -42,7 +42,7 @@ dependencies = [
 
 [project.optional-dependencies]
 test = [
-    "aioresponses",
+    "aioresponses<0.7.9",  # doesn't work with 3.8
     "pytest",
     "pytest-asyncio",
     "pytest-cov",
