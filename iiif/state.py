@@ -51,8 +51,9 @@ class State:
     @staticmethod
     async def get_info(profile: AbstractProfile, name: str) -> ImageInfo:
         """
-        Helper function that gets the ImageInfo from the profile and returns it. If the
-        info isn't available then an error is raised.
+        Helper function that gets the ImageInfo from the profile and returns it.
+
+        If the info isn't available then an error is raised.
 
         :param profile: the profile object (this must be a subclass of the
             AbstractProfile abstract class)

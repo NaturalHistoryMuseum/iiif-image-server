@@ -32,9 +32,11 @@ class ImageProcessorTask(Fetchable):
     @property
     def size_hint(self) -> Optional[Tuple[int, int]]:
         """
-        This is used as a performance enhancement. By providing a hint at the size of
-        the image we need to serve up, we can (sometimes!) use a smaller source image
-        thus reducing downloading, storage, and processing time.
+        This is used as a performance enhancement.
+
+        By providing a hint at the size of the image we need to serve up, we can
+        (sometimes!) use a smaller source image thus reducing downloading, storage, and
+        processing time.
 
         :return: the hint size as a tuple or None if we can't hint at anything
         """
@@ -69,18 +71,21 @@ class ImageProcessor(FetchCache):
         """
         Process an image according to the IIIF ops.
 
-        Technically, the path returned could become invalid immediately as this is not a context
-        manager and therefore doesn't guarantee that another coroutine wouldn't delete it, but
-        realistically this would only happen if the amount of time it takes you to do whatever you
-        need to do with the file exceeds the ttl of the file.
+        Technically, the path returned could become invalid immediately as this is not a
+        context manager and therefore doesn't guarantee that another coroutine wouldn't
+        delete it, but realistically this would only happen if the amount of time it
+        takes you to do whatever you need to do with the file exceeds the ttl of the
+        file.
 
-        If you need to ensure the file exists, use the `use` function as a context manager instead.
+        If you need to ensure the file exists, use the `use` function as a context
+        manager instead.
 
         :param profile: the profile
         :param info: the image info
         :param ops: IIIF ops to perform
         :return: the path of the processed image
         """
+
         async with self.use(ImageProcessorTask(profile, info, ops)) as path:
             return path
 

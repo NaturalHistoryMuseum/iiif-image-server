@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import shutil
 import tempfile
 import time
@@ -8,14 +9,14 @@ from concurrent.futures import Executor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from functools import partial
-from itertools import cycle
 from pathlib import Path
 from typing import List, Optional, Tuple, Union
 from urllib.parse import quote
 
 from aiohttp import ClientError, ClientResponse, ClientTimeout
 from cachetools import TTLCache
-from elasticsearch_dsl import Search
+from elasticsearch import AsyncElasticsearch
+from elasticsearch.dsl import AsyncSearch
 
 from iiif.config import Config
 from iiif.exceptions import IIIFServerException, ImageNotFound, Timeout, log_error
@@ -159,6 +160,7 @@ class MSSProfile(AbstractProfile):
         convert_subsampling: str = '4:2:0',
         dams_limit: int = 4,
         dams_ssl: bool = True,
+        es_auth: Optional[dict] = None,
         **kwargs,
     ):
         """
@@ -188,6 +190,7 @@ class MSSProfile(AbstractProfile):
                            old dams service (to retrieve files stored at the damsurlfile value)
         :param dams_ssl: boolean indicating whether ssl certificates should be checked when making
                          requests to dams
+        :param es_auth: authentication options for elasticsearch
         :param kwargs: extra kwargs for the AbstractProfile base class __init__
         """
         super().__init__(name, config, pool, rights, **kwargs)
@@ -197,7 +200,9 @@ class MSSProfile(AbstractProfile):
         self.get_mss_doc_locker = Locker(default_timeout=info_lock_ttl)
         self.mss_doc_cache = TTLCache(maxsize=info_cache_size, ttl=info_cache_ttl)
 
-        self.es_handler = MSSElasticsearchHandler(es_hosts, es_limit, mss_index)
+        self.es_handler = MSSElasticsearchHandler(
+            es_hosts, es_limit, mss_index, es_auth
+        )
         self.store = MSSSourceStore(
             self.source_path,
             pool,
@@ -290,8 +295,9 @@ class MSSProfile(AbstractProfile):
 
     async def get_mss_doc(self, name: str) -> dict:
         """
-        Retrieves an MSS doc and ensures it's should be accessible. For a doc to be
-        returned:
+        Retrieves an MSS doc and ensures it's should be accessible.
+
+        For a doc to be returned:
 
             - the GUID (i.e. the name) must be unique and exist in the mss elasticsearch index
             - the EMu IRN that the GUID maps to must be valid according the to the MSS (specifically
@@ -350,12 +356,13 @@ class MSSProfile(AbstractProfile):
 
     async def resolve_original_size(self, name: str) -> int:
         """
-        Given an image name (i.e. a GUID), return the size of the original image. This
-        relies on the server which is actually serving up the original file data telling
-        us how big the file is through a content-length header. This means we're using
-        the actual filesize, not relying on the data EMu has to hand (which, if the file
-        has been modified directly on disk, may not be correct and would cause issues if
-        we presented an incorrect content-length).
+        Given an image name (i.e. a GUID), return the size of the original image.
+
+        This relies on the server which is actually serving up the original file data
+        telling us how big the file is through a content-length header. This means we're
+        using the actual filesize, not relying on the data EMu has to hand (which, if
+        the file has been modified directly on disk, may not be correct and would cause
+        issues if we presented an incorrect content-length).
 
         :param name: the image name (in this case the GUID)
         :return: the size of the original image in bytes
@@ -468,17 +475,47 @@ class MSSElasticsearchHandler:
     """
 
     def __init__(
-        self, es_hosts: List[str], limit: int = 20, mss_index: str = 'data-mss-latest'
+        self,
+        es_hosts: List[str],
+        limit: int = 20,
+        mss_index: str = 'data-mss-latest',
+        es_auth: Optional[dict] = None,
     ):
         """
         :param es_hosts: a list of elasticsearch hosts to use
         :param limit: the maximum number of simultaneous connections that can be made to
                          elasticsearch
         :param mss_index: the MSS index name in elasticsearch
+        :param es_auth: elasticsearch authentication options
         """
-        self.es_hosts = cycle(es_hosts)
-        self.es_session = create_client_session(limit, ssl=False)
+        self.es_client = self._get_es_client(es_hosts, limit, es_auth)
         self.mss_index = mss_index
+
+    def _get_es_client(
+        self, hosts: List[str], limit: int, auth: Optional[dict] = None
+    ) -> AsyncElasticsearch:
+        es_opts = {'hosts': hosts, 'connections_per_node': limit}
+
+        if auth is not None:
+            # check for auth; prefer API key
+            api_key = os.getenv('IIIF_ELASTICSEARCH_APIKEY', default=auth.get('apikey'))
+            pwd = os.getenv('IIIF_ELASTICSEARCH_PASSWORD', default=auth.get('password'))
+            if api_key is not None:
+                es_opts['api_key'] = api_key
+            elif pwd is not None:
+                # default username is 'elastic'
+                usr = os.getenv(
+                    'IIIF_ELASTICSEARCH_USERNAME',
+                    default=auth.get('username', 'elastic'),
+                )
+                es_opts['basic_auth'] = (usr, pwd)
+
+            # set certs path if provided
+            certs = auth.get('certs')
+            if certs is not None:
+                es_opts['ca_certs'] = certs
+
+        return AsyncElasticsearch(**es_opts)
 
     async def get_mss_doc(self, guid: str) -> Tuple[int, Optional[dict]]:
         """
@@ -488,21 +525,17 @@ class MSSElasticsearchHandler:
         :param guid: the GUID of the image
         :return: the total number of hits and the first hit's source
         """
-        search_url = f'{next(self.es_hosts)}/{self.mss_index}/_search'
         search = (
-            Search()
+            AsyncSearch(using=self.es_client, index=self.mss_index)
             .filter('term', **{'data.guid._k': guid})
             .extra(size=1, track_total_hits=True)
         )
-        async with self.es_session.post(search_url, json=search.to_dict()) as response:
-            result = await response.json(encoding='utf-8')
-            total = result['hits']['total']['value']
-            first_doc = next(
-                (doc['_source']['data'] for doc in result['hits']['hits']), None
-            )
-            if first_doc:
-                first_doc = rebuild_data(first_doc)
-            return total, first_doc
+        response = await search.execute()
+        total = response.hits.total.value
+        first_doc = next((doc['_source']['data'] for doc in response.hits.hits), None)
+        if first_doc:
+            first_doc = rebuild_data(first_doc)
+        return total, first_doc
 
     async def lookup_guid(self, asset_id: str) -> Tuple[int, Optional[str]]:
         """
@@ -511,23 +544,19 @@ class MSSElasticsearchHandler:
         :param asset_id: the old MAM asset ID
         :return: the total hits and the GUID (or None if there are no hits)
         """
-        search_url = f'{next(self.es_hosts)}/{self.mss_index}/_search'
         search = (
-            Search()
+            AsyncSearch(using=self.es_client, index=self.mss_index)
             .filter('term', **{'data.old_asset_id._k': asset_id})
             .extra(size=1, track_total_hits=True)
         )
-        async with self.es_session.post(search_url, json=search.to_dict()) as response:
-            result = await response.json(encoding='utf-8')
-            total = result['hits']['total']['value']
-            first_doc = next(
-                (doc['_source']['data'] for doc in result['hits']['hits']), None
-            )
-            if first_doc:
-                guid = first_doc['guid']['_u']
-            else:
-                guid = None
-            return total, guid
+        response = await search.execute()
+        total = response.hits.total.value
+        first_doc = next((doc['_source']['data'] for doc in response.hits.hits), None)
+        if first_doc:
+            guid = first_doc['guid']['_u']
+        else:
+            guid = None
+        return total, guid
 
     async def get_status(self) -> dict:
         """
@@ -536,15 +565,12 @@ class MSSElasticsearchHandler:
         :return: a dict of status info
         """
         try:
-            health_url = f'{next(self.es_hosts)}/_cluster/health'
             start_time = time.monotonic()
-            async with self.es_session.get(
-                health_url, timeout=ClientTimeout(total=5)
-            ) as response:
-                return {
-                    'status': (await response.json())['status'],
-                    'response_time': time.monotonic() - start_time,
-                }
+            health = await self.es_client.options(request_timeout=5).cluster.health()
+            return {
+                'status': health.body['status'],
+                'response_time': time.monotonic() - start_time,
+            }
         except Exception as e:
             return {
                 'status': 'unreachable',
@@ -552,7 +578,7 @@ class MSSElasticsearchHandler:
             }
 
     async def close(self):
-        await self.es_session.close()
+        await self.es_client.transport.close()
 
 
 @dataclass
@@ -669,10 +695,11 @@ class MSSSourceStore(FetchCache):
     @asynccontextmanager
     async def _open_stream(self, source: MSSSourceFile) -> ClientResponse:
         """
-        Opens a stream to the requested source data file. This is returned in the form
-        of an aiohttp ClientResponse object which will be correctly closed once this
-        context manager exits. The response may come from the MSS or it may come from
-        the old dams service (via the damsurl file).
+        Opens a stream to the requested source data file.
+
+        This is returned in the form of an aiohttp ClientResponse object which will be
+        correctly closed once this context manager exits. The response may come from the
+        MSS or it may come from the old dams service (via the damsurl file).
 
         :param source: the source file requested
         :return: a ClientResponse object
@@ -712,6 +739,7 @@ class MSSSourceStore(FetchCache):
         :param source: the source
         :return: yields chunks of bytes
         """
+
         async with self._open_stream(source) as response:
             while chunk := await response.content.read(source.chunk_size):
                 yield chunk
@@ -725,6 +753,7 @@ class MSSSourceStore(FetchCache):
         :param source: the source
         :return: the size of the file in bytes
         """
+
         async with self._open_stream(source) as response:
             size = response.headers.get('content-length')
             if size is None:
@@ -739,6 +768,7 @@ class MSSSourceStore(FetchCache):
         :param emu_irn: the EMu multimedia IRN
         :return: True if it's ok, False if not
         """
+
         async with self.mss_session.get(MSSSourceFile.check_url(emu_irn)) as response:
             return response.ok
 

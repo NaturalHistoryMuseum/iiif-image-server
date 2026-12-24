@@ -49,8 +49,10 @@ class Config:
 
 def load_config() -> Config:
     """
-    Load the configuration and return it. The configuration must be a yaml file and will
-    be loaded from the path specified by the IIIF_CONFIG env var.
+    Load the configuration and return it.
+
+    The configuration must be a yaml file and will be loaded from the path specified by
+    the IIIF_CONFIG env var.
 
     :return: a new Config object
     """

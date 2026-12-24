@@ -82,8 +82,9 @@ def get_size(path: Path) -> Tuple[int, int]:
 @lru_cache(maxsize=65536)
 def generate_sizes(width: int, height: int, minimum_size: int = 200):
     """
-    Produces the sizes array for the given width and height combination. Function
-    results are cached.
+    Produces the sizes array for the given width and height combination.
+
+    Function results are cached.
 
     :param width: the width of the source image
     :param height: the height of the source image
@@ -132,8 +133,9 @@ def convert_image(
 
 def parse_identifier(identifier: str) -> Tuple[Optional[str], str]:
     """
-    Parse the identifier into a profile name and image name. The profile name may be
-    omitted in which case a (None, <name>) is returned.
+    Parse the identifier into a profile name and image name.
+
+    The profile name may be omitted in which case a (None, <name>) is returned.
 
     :param identifier: the image identifier
     :return: a 2-tuple of 2 strings or None and a string
@@ -169,8 +171,9 @@ def to_jpegtran(image: Image) -> JPEGImage:
 
 def get_mimetype(filename: Union[str, Path]) -> str:
     """
-    Given a filename, guesses the mime type and returns it. If no sensible guess can be
-    made then application/octet-stream is returned.
+    Given a filename, guesses the mime type and returns it.
+
+    If no sensible guess can be made then application/octet-stream is returned.
 
     :param filename: the name of the file
     :return: a mime type
@@ -321,8 +324,9 @@ class FetchCache(abc.ABC):
 
     def __contains__(self, relative_path: Path) -> bool:
         """
-        Checks whether the given path is in use or not. This only checks the in use
-        dict, not the cleaners dict.
+        Checks whether the given path is in use or not.
+
+        This only checks the in use dict, not the cleaners dict.
 
         :param relative_path: the path (relative to the root)
         :return: True if the path is in use, False if not
