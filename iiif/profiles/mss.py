@@ -577,6 +577,9 @@ class MSSElasticsearchHandler:
                 'error': str(e),
             }
 
+    async def close(self):
+        await self.es_client.transport.close()
+
 
 @dataclass
 class MSSSourceFile(Fetchable):
